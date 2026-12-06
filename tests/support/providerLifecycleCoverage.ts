@@ -1775,6 +1775,62 @@ export const PROVIDER_LIFECYCLE_COVERAGE: Readonly<
       ),
     ),
   ),
+  "rea-uniffi-library": inProcess(
+    covered(
+      test(
+        "tests/boundary/mcp/uniffiLibraryMcp.test.ts",
+        "advertises inspect_uniffi_library and recovers the interface",
+      ),
+    ),
+    covered(
+      test(
+        "src/application/binaryDiagnostics/UniffiLibraryService.test.ts",
+        "retains completed Evidence and caller selections on late cancellation",
+      ),
+    ),
+  ),
+  "rea-protobuf-descriptors": inProcess(
+    covered(
+      test(
+        "tests/boundary/mcp/protobufDescriptorsMcp.test.ts",
+        "advertises recover_protobuf_descriptors and recovers the descriptor",
+      ),
+    ),
+    covered(
+      test(
+        "src/application/managed/ProtobufDescriptorsService.test.ts",
+        "retains completed Evidence and caller selections on late cancellation",
+      ),
+    ),
+  ),
+  "rea-managed-feature-inventory": inProcess(
+    covered(
+      test(
+        "tests/boundary/mcp/managedFeatureInventoryMcp.test.ts",
+        "advertises inventory_managed_features and inventories the assembly",
+      ),
+    ),
+    covered(
+      test(
+        "src/application/managed/ManagedFeatureInventoryService.test.ts",
+        "retains completed Evidence and caller selections on late cancellation",
+      ),
+    ),
+  ),
+  "rea-baml": inProcess(
+    covered(
+      test(
+        "tests/boundary/mcp/bamlMcp.test.ts",
+        "advertises inspect_baml and decodes the element tree",
+      ),
+    ),
+    covered(
+      test(
+        "src/application/managed/BamlService.test.ts",
+        "retains completed Evidence and caller selections on late cancellation",
+      ),
+    ),
+  ),
   "rea-oci-image-layout": inProcess(
     covered(
       test(
