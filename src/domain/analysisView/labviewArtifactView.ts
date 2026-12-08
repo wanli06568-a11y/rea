@@ -1,10 +1,9 @@
-import { viewParentIdentity } from "./viewParentIdentity.js";
+import { completeSummaryView, selectedReportView } from "./analysisViewBase.js";
 import { z } from "zod";
 import {
   labviewArtifactSchema,
   labviewSectionSchema,
 } from "../labview/labviewArtifact.js";
-import { ok } from "../result.js";
 import type { AnalysisViewParent } from "./analysisViewParent.js";
 import {
   ownedView,
@@ -13,11 +12,7 @@ import {
 } from "./analysisViewShape.js";
 import { invalidAnalysisView } from "./analysisViewErrors.js";
 import { createAnalysisViewResultReader } from "./analysisViewParent.js";
-import {
-  boundedViewLimitations,
-  completeWithinViewCoverage,
-  selectedViewPage,
-} from "./analysisViewCoverage.js";
+import { artifactReportContext } from "./analysisViewCoverage.js";
 import { selectViewRows } from "./selectViewRows.js";
 
 export const labviewArtifactViewRequestSchema = z.strictObject({
@@ -147,19 +142,11 @@ export const projectLabviewArtifactView = (
     section_count: index.blockOf.length,
   };
   const shared = {
-    ...viewParentIdentity(parent, "inspect_labview_artifact"),
-    artifact: { path: r.artifact.path, sha256: r.artifact.sha256 },
-    limitations: boundedViewLimitations(parent, r.limitations),
+    ...artifactReportContext(parent, "inspect_labview_artifact", r),
     unknowns: [],
   };
   if (view.kind === "summary")
-    return ok({
-      ...shared,
-      kind: "summary" as const,
-      view,
-      summary: facts,
-      coverage: completeWithinViewCoverage(r.blocks.length),
-    });
+    return completeSummaryView(shared, view, facts, r.blocks.length);
 
   if (view.block !== undefined && view.collection !== "sections")
     return invalidAnalysisView("block filters only the sections collection.");
@@ -178,13 +165,7 @@ export const projectLabviewArtifactView = (
         )
       : selectSections(r, index, view);
 
-  return ok({
-    ...shared,
-    kind: "labview-artifact" as const,
-    view,
-    labview: facts,
-    ...selectedViewPage(view.offset, selected),
-  });
+  return selectedReportView(shared, view, { labview: facts }, selected);
 };
 
 /** Build section rows only for the requested page, from the shared index. */
