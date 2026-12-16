@@ -5,6 +5,7 @@ import { err, ok } from "../result.js";
 import type { JsonObject, StateEntity } from "./environmentStateRules.js";
 import {
   bodyProblem,
+  optionalFields,
   storedKinds,
   createdFields,
   renewUuids,
@@ -22,7 +23,7 @@ import type {
   WriteCall,
   WriteResponse,
 } from "./environmentStateWriteRules.js";
-import type { ClockFormat } from "./environmentStateWriteValues.js";
+import type { ClockFormat } from "../environment/environmentStateWriteValues.js";
 
 const SECONDS: ClockFormat = {
   kind: "iso",
@@ -41,7 +42,6 @@ const callWith = (
   body,
 });
 
-/** Generated values the store would supply, recording which rules asked. */
 const generator = () => {
   const asked: GeneratedRule[] = [];
   const values = {
@@ -793,3 +793,45 @@ it.each(["__proto__", "constructor"])(
     }
   },
 );
+
+it("validates a wide generated body in caller order and reports the first unknown field", () => {
+  const accepted = Array.from({ length: 4096 }, (_, i) => "field" + String(i));
+  const sent = Object.fromEntries(
+    accepted.toReversed().map((field) => [field, "ok"]),
+  );
+  const contract = { ...CONTRACT, accepted, required: accepted };
+  expect(bodyProblem(contract, callWith(sent), { entity: {} })).toBeUndefined();
+  expect(
+    bodyProblem(contract, callWith({ ...sent, extra: true, other: true }), {
+      entity: {},
+    }),
+  ).toContain("Member extra ");
+});
+
+it("checks references by input member and applies defaults only to echoes", () => {
+  expect(
+    optionalFields({
+      effect: "create",
+      body: {
+        ...CONTRACT,
+        accepted: ["title", "owner_id", "note", "tags"],
+        defaults: [
+          { member: "owner_id", value: null },
+          { member: "note", value: "" },
+        ],
+      },
+      rules: [
+        {
+          rule: "reference",
+          field: "owner",
+          member: "owner_id",
+          type: "user",
+          fields: [],
+        },
+        { rule: "echo", field: "note" },
+        { rule: "echo", field: "title" },
+        { rule: "echo", field: "tags" },
+      ],
+    }),
+  ).toEqual(["owner", "tags"]);
+});
