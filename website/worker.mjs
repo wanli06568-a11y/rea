@@ -34,12 +34,12 @@ function prefersMarkdown(accept) {
       let parametersMatch = true;
       for (const parameter of parameters) {
         const separator = parameter.indexOf("=");
-        const name = (
-          separator < 0 ? parameter : parameter.slice(0, separator)
-        ).trim();
-        if (separator < 0 && name !== "q") continue;
-        const value =
-          separator < 0 ? "" : parameter.slice(separator + 1).trim();
+        if (separator < 0) {
+          if (parameter.trim() && quality === undefined) return null;
+          continue;
+        }
+        const name = parameter.slice(0, separator).trim();
+        const value = parameter.slice(separator + 1).trim();
         if (name === "q" && quality === undefined) {
           if (!/^(?:0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)$/u.test(value))
             return null;
@@ -49,7 +49,7 @@ function prefersMarkdown(accept) {
             value.startsWith('"') && value.endsWith('"')
               ? value.slice(1, -1).replace(/\\(.)/gu, "$1")
               : value;
-        } else if (quality === undefined && separator >= 0) {
+        } else if (quality === undefined) {
           parametersMatch = false;
         }
       }
@@ -82,7 +82,7 @@ function prefersMarkdown(accept) {
   return markdown > 0 && markdown > quality(["text/html", "text/*", "*/*"]);
 }
 
-function advertiseMarkdown(response, path) {
+function varyOnAccept(response) {
   const vary = new Set(
     (response.headers.get("Vary") ?? "")
       .split(",")
@@ -92,16 +92,28 @@ function advertiseMarkdown(response, path) {
   if (![...vary].some((s) => s.toLowerCase() === "accept" || s === "*"))
     vary.add("Accept");
   response.headers.set("Vary", [...vary].join(", "));
+  return response;
+}
+
+function advertiseMarkdown(response, path) {
   response.headers.append(
     "Link",
     `<${path}>; rel="alternate"; type="text/markdown"`,
   );
-  return response;
+  return varyOnAccept(response);
+}
+
+async function discard(response) {
+  try {
+    await response?.body?.cancel();
+  } catch (error) {
+    console.warn("Unused asset cancellation failed", error);
+  }
 }
 
 const htmlFallback = async (original, request, probeChanged, env) => {
   if (!probeChanged) return original;
-  await original.body?.cancel();
+  await discard(original);
   return env.ASSETS.fetch(request);
 };
 
@@ -129,11 +141,12 @@ async function lookupMarkdown(env, markdown, request, useMarkdown) {
     ([304, 412, 416].includes(candidate?.status) || multipartRanges(candidate))
       ? await fetchSidecar(env, new Request(markdown, { method: "HEAD" }))
       : candidate;
+  if (metadata !== candidate) await discard(metadata);
   if (!metadata?.ok || mediaType(metadata) === "text/html") {
-    await candidate?.body?.cancel();
-    return null;
+    await discard(candidate);
+    return { unavailable: !metadata || metadata.status >= 500 };
   }
-  return candidate;
+  return { candidate };
 }
 
 export default {
@@ -172,18 +185,26 @@ export default {
     markdown.pathname = url.pathname.endsWith("/")
       ? `${url.pathname}index.md`
       : url.pathname.slice(0, -5) + ".md";
-    const candidate = await lookupMarkdown(env, markdown, request, useMarkdown);
-    if (!candidate) return htmlFallback(original, request, probeChanged, env);
+    const { candidate, unavailable } = await lookupMarkdown(
+      env,
+      markdown,
+      request,
+      useMarkdown,
+    );
+    if (!candidate) {
+      const html = await htmlFallback(original, request, probeChanged, env);
+      return unavailable ? varyOnAccept(new Response(html.body, html)) : html;
+    }
     const response = new Response(
       useMarkdown ? candidate.body : original.body,
       useMarkdown ? candidate : original,
     );
     if (useMarkdown) {
-      await original.body?.cancel();
+      await discard(original);
       if (candidate.status < 400 && !multipartRanges(candidate))
         response.headers.set("Content-Type", "text/markdown; charset=utf-8");
     } else {
-      await candidate.body?.cancel();
+      await discard(candidate);
     }
     return advertiseMarkdown(response, markdown.pathname);
   },
